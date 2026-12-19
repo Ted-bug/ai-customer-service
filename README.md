@@ -410,3 +410,9 @@ npm run build
 ```
 
 > 压缩包的 sha256 与文件大小以交付说明为准；如需校验，可在压缩包所在目录执行 `sha256sum ai-customer-service-20261216.tar.gz`。
+
+---
+
+## 10. 许可证
+
+本项目基于 [MIT License](LICENSE) 开源。
