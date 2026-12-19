@@ -101,7 +101,7 @@
 ```text
 .
 ├── backend
-│   ├── cmd/server/main.go              # 入口：装配依赖、启动 HTTP 服务
+│   ├── cmd/server/main.go              # 入口：加载配置、启动 HTTP 服务、优雅退出
 │   ├── configs
 │   │   ├── faq/qa.json                 # QA 种子数据
 │   │   ├── knowledge/*.md              # 本地知识库种子文档
@@ -109,35 +109,53 @@
 │   │   ├── sensitive_words.txt         # 敏感词种子
 │   │   └── mcp.json                    # MCP 服务配置（默认关闭）
 │   └── internal
-│       ├── config/                     # 环境变量配置
-│       ├── domain/                     # 领域实体（无外部依赖）
-│       ├── tenantctx/                  # 请求上下文中的租户标识
-│       ├── authctx/                     # 请求上下文中的登录身份
-│       ├── auth/                        # 密码哈希、令牌签发、注册/登录/鉴权
+│       ├── app/app.go                  # 组合根：按顺序构造并装配各模块
+│       ├── config/                     # 环境变量加载与严格校验
+│       ├── domain/                     # 领域实体与工作区默认值（无外部依赖）
+│       ├── ctxutil
+│       │   ├── authctx/                # 请求上下文中的登录身份
+│       │   └── tenantctx/              # 请求上下文中的租户标识（缺省即失败）
 │       ├── port/                       # 接口定义（依赖倒置）
-│       ├── store/sqlite/               # SQLite 仓储 + tRPC 会话服务实现
-│       ├── chat/                       # 分层编排、事件记录、SSE 数据
-│       ├── agentrt/                    # tRPC-Agent-Go 运行时、Tool/Skill/MCP
-│       ├── knowledge/                  # 切片、哈希向量、本地/第三方检索
-│       ├── qa/                         # QA 匹配
-│       ├── guard/                      # 敏感词拦截
-│       ├── rewrite/                    # 查询改写
-│       ├── rerank/                     # 重排
-│       ├── llm/                        # 模型工厂、Mock 模型、通用调用
-│       ├── report/                     # 会话报告生成
-│       ├── api/                        # HTTP / SSE 接口与鉴权中间件
-│       ├── bootstrap/                  # 种子数据与演示账号初始化
-│       └── pkg/                        # 日志、HTTP、traceId、ID 等基础设施
-└── frontend
-    ├── src
-    │   ├── api/client.js               # JSON 请求 + SSE 解析（自动携带令牌）
-    │   ├── stores/app.js               # 登录态、会话/消息/流式状态
-    │   ├── views/LoginView.vue         # 登录 / 注册企业
-    │   ├── components/                 # 会话栏、消息、Markdown、设置页签等
-    │   ├── constants/                  # 文案与枚举常量
-    │   ├── utils/                      # 时间/JSON 格式化
-    │   └── styles/main.css             # 全局设计系统
-    └── vite.config.js                  # 开发代理 /api -> :8080
+│       ├── store/sqlite/               # SQLite 仓储、版本化迁移、租户守卫与数据版本触发器
+│       ├── service
+│       │   ├── auth/                   # 密码哈希、令牌签发、注册/登录/鉴权
+│       │   ├── tenancy/                # 企业信息与租户隔离
+│       │   ├── chat/                   # 分层编排、会话、事件、配置解析
+│       │   ├── workspace/              # 工作区配置与引用校验
+│       │   ├── modelconfig/            # 模型接入、默认模型、API Key 加解密
+│       │   ├── knowledge/              # 切片、哈希向量、本地/第三方检索
+│       │   ├── qa/                     # QA 匹配与缓存
+│       │   ├── guard/                  # 敏感词拦截（失败关闭）
+│       │   └── report/                 # 会话报告生成
+│       ├── ai
+│       │   ├── agentrt/                # tRPC-Agent-Go 运行时、Tool/Skill/MCP
+│       │   ├── llm/                    # 模型工厂、Mock 模型、通用调用
+│       │   └── rag
+│       │       ├── rewrite/            # 查询改写（none/heuristic/llm）
+│       │       └── rerank/             # 重排（none/keyword/llm）
+│       ├── api/                        # HTTP / SSE 接口、鉴权中间件、限流
+│       ├── bootstrap/                  # 种子数据、演示租户、企业初始化与失败重试
+│       └── pkg/                        # apperr/httpx/logx/trace/idgen/singleflight 等基础设施
+├── frontend
+│   ├── index.html
+│   ├── src
+│   │   ├── main.js                     # 应用入口
+│   │   ├── App.vue                     # 登录页 / 工作台切换
+│   │   ├── api/client.js               # JSON 请求 + SSE 解析（自动携带令牌）
+│   │   ├── stores/app.js               # 登录态、会话/消息/流式状态、全局弹窗
+│   │   ├── views/LoginView.vue         # 登录 / 注册企业
+│   │   ├── components                  # 会话栏、聊天面板、消息/Markdown、弹窗、设置页签等
+│   │   ├── constants/index.js          # 文案与枚举
+│   │   ├── utils/format.js             # 时间/JSON 格式化
+│   │   └── styles/main.css             # 全局设计系统
+│   ├── vite.config.js                  # 开发代理 /api -> :8080
+│   └── package.json
+├── docs
+│   ├── backend-core-flows.md           # 后端启动路径与一次 Chat 执行路径
+│   └── screenshots/                    # README 界面预览截图
+├── Makefile                            # 一键启动/构建/测试脚本
+├── LICENSE                             # MIT License
+└── README.md
 ```
 
 ---
