@@ -1,0 +1,10 @@
+[
+  {
+    "name": "demo-weather",
+    "description": "示例 MCP 服务占位配置。填写真实命令或地址并启用后，Agent 即可调用其工具。",
+    "transport": "stdio",
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-everything"],
+    "enabled": false
+  }
+]
