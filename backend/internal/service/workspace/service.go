@@ -4,7 +4,6 @@ package workspace
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/aics/ai-customer-service/internal/domain"
@@ -12,9 +11,6 @@ import (
 	"github.com/aics/ai-customer-service/internal/pkg/idgen"
 	"github.com/aics/ai-customer-service/internal/port"
 )
-
-// ErrInvalid 表示工作区配置未通过校验，接口层据此返回 400。
-var ErrInvalid = errors.New("工作区配置无效")
 
 // CapabilityCatalog 是当前进程可用的工具、Skill 与 MCP 名称集合。
 type CapabilityCatalog struct {
@@ -72,7 +68,7 @@ func (s *Service) validateReferences(ctx context.Context, ws *domain.Workspace) 
 	if s.models != nil && ws.ModelConfigID != "" {
 		if _, err := s.models.GetModel(ctx, ws.ModelConfigID); err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
-				return fmt.Errorf("%w: 模型配置不存在", ErrInvalid)
+				return apperr.Invalidf("工作区配置无效: 模型配置不存在")
 			}
 			return err
 		}
@@ -81,7 +77,7 @@ func (s *Service) validateReferences(ctx context.Context, ws *domain.Workspace) 
 		for _, id := range ws.KnowledgeBaseIDs {
 			if _, err := s.knowledge.GetBase(ctx, id); err != nil {
 				if errors.Is(err, domain.ErrNotFound) {
-					return fmt.Errorf("%w: 知识库不存在: %s", ErrInvalid, id)
+					return apperr.Invalidf("工作区配置无效: 知识库不存在: %s", id)
 				}
 				return err
 			}
@@ -102,7 +98,7 @@ func (s *Service) validateReferences(ctx context.Context, ws *domain.Workspace) 
 	for _, check := range checks {
 		for _, name := range check.names {
 			if _, ok := check.valid[name]; !ok {
-				return fmt.Errorf("%w: 未知的%s: %s", ErrInvalid, check.label, name)
+				return apperr.Invalidf("工作区配置无效: 未知的%s: %s", check.label, name)
 			}
 		}
 	}
@@ -130,7 +126,7 @@ func (s *Service) Create(ctx context.Context, patch domain.WorkspacePatch) (*dom
 	patch.ApplyTo(&ws)
 	ws.Normalize()
 	if err := ws.Validate(); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		return nil, apperr.Invalidf("工作区配置无效: %v", err)
 	}
 	if err := s.validateReferences(ctx, &ws); err != nil {
 		return nil, err
@@ -154,7 +150,7 @@ func (s *Service) Update(ctx context.Context, id string, patch domain.WorkspaceP
 	patch.ApplyTo(existing)
 	existing.Normalize()
 	if err := existing.Validate(); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		return nil, apperr.Invalidf("工作区配置无效: %v", err)
 	}
 	if err := s.validateReferences(ctx, existing); err != nil {
 		return nil, err

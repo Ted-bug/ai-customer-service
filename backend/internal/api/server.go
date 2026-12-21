@@ -11,18 +11,19 @@ import (
 	"strings"
 
 	"github.com/aics/ai-customer-service/internal/ai/agentrt"
-	"github.com/aics/ai-customer-service/internal/service/auth"
-	"github.com/aics/ai-customer-service/internal/ctxutil/authctx"
-	"github.com/aics/ai-customer-service/internal/service/chat"
 	"github.com/aics/ai-customer-service/internal/config"
-	"github.com/aics/ai-customer-service/internal/service/guard"
-	"github.com/aics/ai-customer-service/internal/service/modelconfig"
+	"github.com/aics/ai-customer-service/internal/ctxutil/authctx"
+	"github.com/aics/ai-customer-service/internal/ctxutil/tenantctx"
+	"github.com/aics/ai-customer-service/internal/pkg/apperr"
 	"github.com/aics/ai-customer-service/internal/pkg/httpx"
 	"github.com/aics/ai-customer-service/internal/pkg/trace"
 	"github.com/aics/ai-customer-service/internal/port"
+	"github.com/aics/ai-customer-service/internal/service/auth"
+	"github.com/aics/ai-customer-service/internal/service/chat"
+	"github.com/aics/ai-customer-service/internal/service/guard"
+	"github.com/aics/ai-customer-service/internal/service/modelconfig"
 	"github.com/aics/ai-customer-service/internal/service/qa"
 	"github.com/aics/ai-customer-service/internal/service/tenancy"
-	"github.com/aics/ai-customer-service/internal/ctxutil/tenantctx"
 	"github.com/aics/ai-customer-service/internal/service/workspace"
 )
 
@@ -188,10 +189,10 @@ func bearerToken(r *http.Request) string {
 func (s *Server) writeAuthError(w http.ResponseWriter, r *http.Request, err error) {
 	status := http.StatusUnauthorized
 	message := "未登录或登录已过期，请重新登录"
-	switch {
-	case errors.Is(err, auth.ErrTenantDisabled), errors.Is(err, auth.ErrUserDisabled):
+	var appErr *apperr.Error
+	if errors.As(err, &appErr) && appErr.Kind == apperr.KindForbidden {
 		status = http.StatusForbidden
-		message = err.Error()
+		message = appErr.Message
 	}
 	trace.Logger(r.Context(), s.logger).Warn("鉴权失败",
 		"path", r.URL.Path, "status", status, "error", err)

@@ -6,10 +6,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/aics/ai-customer-service/internal/domain"
-	"github.com/aics/ai-customer-service/internal/store/sqlite"
 	"github.com/aics/ai-customer-service/internal/ctxutil/tenantctx"
+	"github.com/aics/ai-customer-service/internal/domain"
+	"github.com/aics/ai-customer-service/internal/pkg/apperr"
 	"github.com/aics/ai-customer-service/internal/service/workspace"
+	"github.com/aics/ai-customer-service/internal/store/sqlite"
 )
 
 func newWorkspaceService(t *testing.T) *workspace.Service {
@@ -41,7 +42,9 @@ func TestCreateRejectsMissingReferences(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := svc.Create(ctx, tc.patch); !errors.Is(err, workspace.ErrInvalid) {
+			_, err := svc.Create(ctx, tc.patch)
+			var appErr *apperr.Error
+			if !errors.As(err, &appErr) || appErr.Kind != apperr.KindInvalid {
 				t.Fatalf("应返回引用无效错误，实际: %v", err)
 			}
 		})

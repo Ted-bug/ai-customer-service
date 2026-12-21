@@ -11,6 +11,7 @@ const (
 	KindInvalid Kind = iota + 1
 	KindNotFound
 	KindConflict
+	KindUnauthorized
 	KindForbidden
 	KindUpstream
 )
@@ -44,6 +45,11 @@ func NotFoundf(format string, args ...any) *Error {
 // Conflictf 构造资源冲突错误（409）。
 func Conflictf(format string, args ...any) *Error {
 	return newError(KindConflict, nil, format, args...)
+}
+
+// Unauthorizedf 构造未认证/凭证无效错误（401）。
+func Unauthorizedf(format string, args ...any) *Error {
+	return newError(KindUnauthorized, nil, format, args...)
 }
 
 // Forbiddenf 构造无权限错误（403）。

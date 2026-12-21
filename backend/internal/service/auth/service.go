@@ -10,27 +10,11 @@ import (
 
 	"github.com/aics/ai-customer-service/internal/ctxutil/authctx"
 	"github.com/aics/ai-customer-service/internal/domain"
+	"github.com/aics/ai-customer-service/internal/pkg/apperr"
 	"github.com/aics/ai-customer-service/internal/pkg/idgen"
 	"github.com/aics/ai-customer-service/internal/pkg/trace"
 	"github.com/aics/ai-customer-service/internal/port"
 )
-
-// 鉴权相关的领域错误，接口层据此映射 HTTP 状态码。
-var (
-	// ErrInvalidCredentials 账号不存在、密码错误或令牌无效/过期。
-	ErrInvalidCredentials = errors.New("账号或密码不正确")
-	// ErrUsernameTaken 用户名已被占用（用户名全局唯一）。
-	ErrUsernameTaken = errors.New("用户名已被占用")
-	// ErrUserDisabled 账号被停用。
-	ErrUserDisabled = errors.New("账号已停用，请联系管理员")
-	// ErrTenantDisabled 账号所属企业被停用。
-	ErrTenantDisabled = errors.New("企业已停用，请联系管理员")
-)
-
-// InputError 参数校验错误，接口层返回 400 并展示具体原因。
-type InputError struct{ Message string }
-
-func (e *InputError) Error() string { return e.Message }
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9_]{3,32}$`)
 
@@ -82,23 +66,23 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (*Result, erro
 	display := strings.TrimSpace(in.DisplayName)
 	switch {
 	case company == "":
-		return nil, &InputError{Message: "企业名称不能为空"}
+		return nil, apperr.Invalidf("企业名称不能为空")
 	case len([]rune(company)) > 64:
-		return nil, &InputError{Message: "企业名称不能超过 64 个字符"}
+		return nil, apperr.Invalidf("企业名称不能超过 64 个字符")
 	case !usernamePattern.MatchString(username):
-		return nil, &InputError{Message: "用户名需为 3-32 位小写字母、数字或下划线"}
+		return nil, apperr.Invalidf("用户名需为 3-32 位小写字母、数字或下划线")
 	case len([]rune(in.Password)) < 8:
-		return nil, &InputError{Message: "密码至少 8 位"}
+		return nil, apperr.Invalidf("密码至少 8 位")
 	case len(in.Password) > 128:
-		return nil, &InputError{Message: "密码不能超过 128 位"}
+		return nil, apperr.Invalidf("密码不能超过 128 位")
 	case !passwordHasLetterAndDigit(in.Password):
-		return nil, &InputError{Message: "密码需同时包含字母和数字"}
+		return nil, apperr.Invalidf("密码需同时包含字母和数字")
 	case len([]rune(display)) > 32:
-		return nil, &InputError{Message: "显示名不能超过 32 个字符"}
+		return nil, apperr.Invalidf("显示名不能超过 32 个字符")
 	}
 
 	if _, err := s.users.GetByUsername(ctx, username); err == nil {
-		return nil, ErrUsernameTaken
+		return nil, apperr.Conflictf("用户名已被占用")
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		return nil, err
 	}
@@ -136,7 +120,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (*Result, erro
 	if err := s.tenants.CreateWithOwner(ctx, tenant, user); err != nil {
 		// 并发注册同一用户名时由唯一约束兜底，转换为业务错误。
 		if _, getErr := s.users.GetByUsername(ctx, username); getErr == nil {
-			return nil, ErrUsernameTaken
+			return nil, apperr.Conflictf("用户名已被占用")
 		}
 		return nil, err
 	}
@@ -172,28 +156,28 @@ func (s *Service) Login(ctx context.Context, username, password string) (*Result
 	logger := trace.Logger(ctx, s.logger)
 	username = strings.ToLower(strings.TrimSpace(username))
 	if username == "" || password == "" {
-		return nil, ErrInvalidCredentials
+		return nil, apperr.Unauthorizedf("账号或密码不正确")
 	}
 	user, err := s.users.GetByUsername(ctx, username)
 	if errors.Is(err, domain.ErrNotFound) {
 		logger.Warn("登录失败：账号不存在", "username", username)
-		return nil, ErrInvalidCredentials
+		return nil, apperr.Unauthorizedf("账号或密码不正确")
 	}
 	if err != nil {
 		return nil, err
 	}
 	if !VerifyPassword(password, user.PasswordHash) {
 		logger.Warn("登录失败：密码错误", "username", username, "userId", user.ID)
-		return nil, ErrInvalidCredentials
+		return nil, apperr.Unauthorizedf("账号或密码不正确")
 	}
 	if user.Status != domain.UserActive {
 		logger.Warn("登录失败：账号已停用", "username", username, "userId", user.ID)
-		return nil, ErrUserDisabled
+		return nil, apperr.Forbiddenf("账号已停用，请联系管理员")
 	}
 	tenant, err := s.tenants.Get(ctx, user.TenantID)
 	if errors.Is(err, domain.ErrNotFound) || (err == nil && tenant.Status != domain.TenantActive) {
 		logger.Warn("登录失败：企业不可用", "username", username, "tenantId", user.TenantID)
-		return nil, ErrTenantDisabled
+		return nil, apperr.Forbiddenf("企业已停用，请联系管理员")
 	}
 	if err != nil {
 		return nil, err
@@ -227,39 +211,39 @@ func (s *Service) Logout(ctx context.Context, tokenHash string) error {
 // Authenticate 校验 Bearer 令牌，返回其对应的用户、令牌与企业。
 func (s *Service) Authenticate(ctx context.Context, rawToken string) (*domain.User, *domain.AuthToken, *domain.Tenant, error) {
 	if strings.TrimSpace(rawToken) == "" {
-		return nil, nil, nil, ErrInvalidCredentials
+		return nil, nil, nil, apperr.Unauthorizedf("账号或密码不正确")
 	}
 	hash := HashToken(rawToken)
 	token, err := s.tokens.Get(ctx, hash)
 	if errors.Is(err, domain.ErrNotFound) {
-		return nil, nil, nil, ErrInvalidCredentials
+		return nil, nil, nil, apperr.Unauthorizedf("账号或密码不正确")
 	}
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	if token.Expired(time.Now()) {
 		_ = s.tokens.Delete(ctx, hash)
-		return nil, nil, nil, ErrInvalidCredentials
+		return nil, nil, nil, apperr.Unauthorizedf("账号或密码不正确")
 	}
 	user, err := s.users.Get(ctx, token.UserID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return nil, nil, nil, ErrInvalidCredentials
+		return nil, nil, nil, apperr.Unauthorizedf("账号或密码不正确")
 	}
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	if user.Status != domain.UserActive {
-		return nil, nil, nil, ErrUserDisabled
+		return nil, nil, nil, apperr.Forbiddenf("账号已停用，请联系管理员")
 	}
 	tenant, err := s.tenants.Get(ctx, user.TenantID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return nil, nil, nil, ErrTenantDisabled
+		return nil, nil, nil, apperr.Forbiddenf("企业已停用，请联系管理员")
 	}
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	if tenant.Status != domain.TenantActive {
-		return nil, nil, nil, ErrTenantDisabled
+		return nil, nil, nil, apperr.Forbiddenf("企业已停用，请联系管理员")
 	}
 	return user, token, tenant, nil
 }

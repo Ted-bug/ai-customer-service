@@ -4,9 +4,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/aics/ai-customer-service/internal/service/chat"
+	"github.com/aics/ai-customer-service/internal/pkg/apperr"
 	"github.com/aics/ai-customer-service/internal/pkg/httpx"
 	"github.com/aics/ai-customer-service/internal/pkg/trace"
+	"github.com/aics/ai-customer-service/internal/service/chat"
 )
 
 type chatRequest struct {
@@ -36,7 +37,7 @@ func (s *dialogueHandlers) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	release, ok := s.orchestrator.Reserve(session.ID)
 	if !ok {
-		writeError(w, r, s.logger, chat.ErrSessionBusy)
+		writeError(w, r, s.logger, apperr.Conflictf("该会话正在生成回复，请稍后再试"))
 		return
 	}
 	defer release()

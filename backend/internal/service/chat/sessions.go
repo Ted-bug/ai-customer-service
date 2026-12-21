@@ -3,17 +3,14 @@ package chat
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/aics/ai-customer-service/internal/domain"
+	"github.com/aics/ai-customer-service/internal/pkg/apperr"
 	"github.com/aics/ai-customer-service/internal/pkg/idgen"
 	"github.com/aics/ai-customer-service/internal/port"
 )
-
-// ErrInvalidInput 表示会话引用了不存在的工作区或模型。
-var ErrInvalidInput = errors.New("会话配置无效")
 
 // SessionService 承载会话归属与生命周期规则，HTTP 层不再直接拼接这些业务逻辑。
 type SessionService struct {
@@ -38,7 +35,7 @@ func (s *SessionService) validateRefs(ctx context.Context, workspaceID, modelCon
 	if workspaceID != "" {
 		if _, err := s.workspaces.Get(ctx, workspaceID); err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
-				return fmt.Errorf("%w: 工作区不存在", ErrInvalidInput)
+				return apperr.Invalidf("会话配置无效: 工作区不存在")
 			}
 			return err
 		}
@@ -46,7 +43,7 @@ func (s *SessionService) validateRefs(ctx context.Context, workspaceID, modelCon
 	if modelConfigID != "" {
 		if _, err := s.models.GetModel(ctx, modelConfigID); err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
-				return fmt.Errorf("%w: 模型配置不存在", ErrInvalidInput)
+				return apperr.Invalidf("会话配置无效: 模型配置不存在")
 			}
 			return err
 		}

@@ -11,20 +11,18 @@ import (
 	"time"
 
 	"github.com/aics/ai-customer-service/internal/ai/agentrt"
+	"github.com/aics/ai-customer-service/internal/ai/rag/rerank"
 	"github.com/aics/ai-customer-service/internal/config"
 	"github.com/aics/ai-customer-service/internal/domain"
-	"github.com/aics/ai-customer-service/internal/service/guard"
+	"github.com/aics/ai-customer-service/internal/pkg/apperr"
 	"github.com/aics/ai-customer-service/internal/pkg/idgen"
+	"github.com/aics/ai-customer-service/internal/pkg/textutil"
 	"github.com/aics/ai-customer-service/internal/pkg/trace"
 	"github.com/aics/ai-customer-service/internal/port"
-	"github.com/aics/ai-customer-service/internal/ai/rag/rerank"
-	"github.com/aics/ai-customer-service/internal/pkg/textutil"
+	"github.com/aics/ai-customer-service/internal/service/guard"
 	"trpc.group/trpc-go/trpc-agent-go/model"
 	"trpc.group/trpc-go/trpc-agent-go/tool/awaitreply"
 )
-
-// ErrSessionBusy 表示同一会话已有生成任务在运行。
-var ErrSessionBusy = errors.New("该会话正在生成回复，请稍后再试")
 
 // Emitter 向前端推送 SSE 事件。
 type Emitter func(event string, data any) error
@@ -175,7 +173,7 @@ func (o *Orchestrator) Chat(ctx context.Context, req Request, emit Emitter) erro
 	if exists && !(req.Reserved && !handle.reserved) {
 		o.mu.Unlock()
 		log.Warn("对话结束：同一会话正在生成", "sessionId", session.ID)
-		return ErrSessionBusy
+		return apperr.Conflictf("该会话正在生成回复，请稍后再试")
 	}
 	if !exists {
 		handle = &runHandle{}

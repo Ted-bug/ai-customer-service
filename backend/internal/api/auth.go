@@ -7,11 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aics/ai-customer-service/internal/service/auth"
 	"github.com/aics/ai-customer-service/internal/ctxutil/authctx"
+	"github.com/aics/ai-customer-service/internal/pkg/apperr"
 	"github.com/aics/ai-customer-service/internal/pkg/httpx"
 	"github.com/aics/ai-customer-service/internal/pkg/trace"
 	"github.com/aics/ai-customer-service/internal/port"
+	"github.com/aics/ai-customer-service/internal/service/auth"
 )
 
 const (
@@ -87,7 +88,8 @@ func (s *authHandlers) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := s.auth.Login(r.Context(), req.Username, req.Password)
 	if err != nil {
-		if errors.Is(err, auth.ErrInvalidCredentials) {
+		var appErr *apperr.Error
+		if errors.As(err, &appErr) && appErr.Kind == apperr.KindUnauthorized {
 			s.limiter.Add(limitKey, loginFailureWindow)
 		}
 		writeError(w, r, s.logger, err)
