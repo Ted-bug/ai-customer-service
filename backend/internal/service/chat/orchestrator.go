@@ -225,7 +225,7 @@ func (o *Orchestrator) Chat(ctx context.Context, req Request, emit Emitter) erro
 			"pendingQuestion": pendingQuestion,
 		})
 	}
-	_ = emit("session", map[string]any{
+	_ = emit(domain.SSEEventSession, map[string]any{
 		"sessionId":       session.ID,
 		"title":           session.Title,
 		"status":          session.Status,
@@ -234,16 +234,18 @@ func (o *Orchestrator) Chat(ctx context.Context, req Request, emit Emitter) erro
 		"resumed":         resumed,
 		"pendingQuestion": pendingQuestion,
 	})
-	_ = emit("stage", map[string]any{"stage": "guard", "status": "running"})
+	_ = emit(domain.SSEEventStage, domain.StageEventPayload{Stage: domain.StageGuard, Status: domain.StageStatusRunning})
 
 	// 第一层：敏感词拦截。词库不可用时失败关闭，不进入后续回复流程。
 	result, guardErr := o.guard.Inspect(ctx, req.Message)
 	if guardErr != nil {
 		log.Error("敏感词检测不可用", "sessionId", session.ID, "error", guardErr)
 		o.appendFrameworkEvent(ctx, session.ID, domain.EventRunError, reqID, map[string]any{
-			"stage": "guard", "error": guardErr.Error(),
+			"stage": domain.StageGuard, "error": guardErr.Error(),
 		})
-		_ = emit("stage", map[string]any{"stage": "guard", "status": "failed", "detail": "内容安全检测不可用"})
+		_ = emit(domain.SSEEventStage, domain.StageEventPayload{
+			Stage: domain.StageGuard, Status: domain.StageStatusFailed, Detail: "内容安全检测不可用",
+		})
 		o.failRun(ctx, session, reqID, emit, errors.New("内容安全检测暂不可用，请稍后重试"))
 		return nil
 	}
@@ -254,7 +256,9 @@ func (o *Orchestrator) Chat(ctx context.Context, req Request, emit Emitter) erro
 			"word":     result.Word,
 			"category": result.Category,
 		})
-		_ = emit("stage", map[string]any{"stage": "guard", "status": "blocked", "detail": result.Category})
+		_ = emit(domain.SSEEventStage, domain.StageEventPayload{
+			Stage: domain.StageGuard, Status: domain.StageStatusBlocked, Detail: result.Category,
+		})
 		o.persistAssistant(ctx, session, reply, reqID, map[string]any{
 			"layer":    "sensitive",
 			"blocked":  true,
@@ -265,7 +269,7 @@ func (o *Orchestrator) Chat(ctx context.Context, req Request, emit Emitter) erro
 		return nil
 	}
 	o.appendFrameworkEvent(ctx, session.ID, domain.EventGuardPassed, reqID, nil)
-	_ = emit("stage", map[string]any{"stage": "guard", "status": "passed"})
+	_ = emit(domain.SSEEventStage, domain.StageEventPayload{Stage: domain.StageGuard, Status: domain.StageStatusPassed})
 	log.Debug("敏感词检测通过", "sessionId", session.ID)
 
 	// 第二层：普通 QA 直答。
@@ -282,7 +286,9 @@ func (o *Orchestrator) Chat(ctx context.Context, req Request, emit Emitter) erro
 			"category": matched.Category,
 		})
 		_ = o.qaRepo.IncrementHit(ctx, matched.ID)
-		_ = emit("stage", map[string]any{"stage": "qa", "status": "hit", "detail": matched.Category})
+		_ = emit(domain.SSEEventStage, domain.StageEventPayload{
+			Stage: domain.StageQA, Status: domain.StageStatusHit, Detail: matched.Category,
+		})
 		o.persistAssistant(ctx, session, matched.Answer, reqID, map[string]any{
 			"layer":    "qa",
 			"qaId":     matched.ID,
@@ -294,7 +300,7 @@ func (o *Orchestrator) Chat(ctx context.Context, req Request, emit Emitter) erro
 		return nil
 	}
 	o.appendFrameworkEvent(ctx, session.ID, domain.EventQAMiss, reqID, map[string]any{"score": score})
-	_ = emit("stage", map[string]any{"stage": "qa", "status": "miss"})
+	_ = emit(domain.SSEEventStage, domain.StageEventPayload{Stage: domain.StageQA, Status: domain.StageStatusMiss})
 	log.Debug("QA 未命中，转入 RAG", "sessionId", session.ID, "score", score)
 
 	// 第三层：RAG 检索 + LLM 生成。
@@ -316,7 +322,9 @@ func (o *Orchestrator) runRAG(
 ) error {
 	query := message
 	log := trace.Logger(ctx, o.logger)
-	_ = emit("stage", map[string]any{"stage": "rag", "status": "running", "detail": "检索知识库"})
+	_ = emit(domain.SSEEventStage, domain.StageEventPayload{
+		Stage: domain.StageRAG, Status: domain.StageStatusRunning, Detail: "检索知识库",
+	})
 
 	// 可选：多轮查询改写。
 	if ws.EnableRewrite {
@@ -390,9 +398,13 @@ func (o *Orchestrator) runRAG(
 			"query":     query,
 			"threshold": ws.RAGThreshold,
 		})
-		_ = emit("stage", map[string]any{"stage": "rag", "status": "miss", "detail": "未命中知识库，转为通用回答"})
+		_ = emit(domain.SSEEventStage, domain.StageEventPayload{
+			Stage: domain.StageRAG, Status: domain.StageStatusMiss, Detail: "未命中知识库，转为通用回答",
+		})
 	} else {
-		_ = emit("stage", map[string]any{"stage": "rag", "status": "hit", "detail": fmt.Sprintf("命中 %d 条资料", len(selected))})
+		_ = emit(domain.SSEEventStage, domain.StageEventPayload{
+			Stage: domain.StageRAG, Status: domain.StageStatusHit, Detail: fmt.Sprintf("命中 %d 条资料", len(selected)),
+		})
 	}
 
 	sources := buildSources(selected)
@@ -459,7 +471,7 @@ func (o *Orchestrator) runRAG(
 			if choice.Delta.Content != "" {
 				full.WriteString(choice.Delta.Content)
 				streamed = true
-				_ = emit("delta", map[string]any{"content": choice.Delta.Content})
+				_ = emit(domain.SSEEventDelta, map[string]any{"content": choice.Delta.Content})
 			}
 			continue
 		}
@@ -484,7 +496,7 @@ func (o *Orchestrator) runRAG(
 			o.appendFrameworkEvent(ctx, session.ID, domain.EventAgentToolResult, reqID, map[string]any{
 				"name": record.Name, "result": record.Result,
 			})
-			_ = emit("tool", map[string]any{"type": "result", "name": record.Name, "result": record.Result})
+			_ = emit(domain.SSEEventTool, map[string]any{"type": "result", "name": record.Name, "result": record.Result})
 			continue
 		}
 		if len(choice.Message.ToolCalls) > 0 {
@@ -511,7 +523,7 @@ func (o *Orchestrator) runRAG(
 				o.appendFrameworkEvent(ctx, session.ID, domain.EventAgentToolCall, reqID, map[string]any{
 					"name": record.Name, "arguments": record.Arguments,
 				})
-				_ = emit("tool", map[string]any{"type": "call", "name": record.Name, "arguments": record.Arguments})
+				_ = emit(domain.SSEEventTool, map[string]any{"type": "call", "name": record.Name, "arguments": record.Arguments})
 			}
 			continue
 		}
@@ -519,7 +531,7 @@ func (o *Orchestrator) runRAG(
 			full.Reset()
 			full.WriteString(choice.Message.Content)
 			streamed = true
-			_ = emit("delta", map[string]any{"content": choice.Message.Content})
+			_ = emit(domain.SSEEventDelta, map[string]any{"content": choice.Message.Content})
 		}
 	}
 
@@ -546,7 +558,7 @@ func (o *Orchestrator) runRAG(
 		session.PendingQuestion = pendingQuestion
 		session.UpdatedAt = time.Now()
 		_ = o.sessions.Update(ctx, session)
-		_ = emit("done", map[string]any{"status": "interrupted", "requestId": reqID})
+		_ = emit(domain.SSEEventDone, map[string]any{"status": "interrupted", "requestId": reqID})
 		return nil
 	}
 
@@ -577,7 +589,7 @@ func (o *Orchestrator) runRAG(
 		o.appendClientEvent(ctx, session.ID, domain.EventInterrupt, "assistant", answer, reqID, map[string]any{
 			"pendingQuestion": answer,
 		})
-		_ = emit("interrupt", map[string]any{"question": answer})
+		_ = emit(domain.SSEEventInterrupt, map[string]any{"question": answer})
 	} else {
 		session.PendingQuestion = ""
 	}

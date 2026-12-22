@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/aics/ai-customer-service/internal/domain"
 	"github.com/aics/ai-customer-service/internal/pkg/apperr"
 	"github.com/aics/ai-customer-service/internal/pkg/httpx"
 	"github.com/aics/ai-customer-service/internal/pkg/trace"
@@ -48,7 +49,7 @@ func (s *dialogueHandlers) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	emitter := func(event string, data any) error {
-		if event == "session" || event == "done" {
+		if event == domain.SSEEventSession || event == domain.SSEEventDone {
 			if payload, ok := data.(map[string]any); ok {
 				payload["traceId"] = traceID
 			}
@@ -64,8 +65,8 @@ func (s *dialogueHandlers) handleChat(w http.ResponseWriter, r *http.Request) {
 	}, emitter)
 	if err != nil {
 		trace.Logger(r.Context(), s.logger).Error("对话处理失败", "sessionId", session.ID, "error", err)
-		_ = sse.Send("error", map[string]any{"message": err.Error()})
-		_ = sse.Send("done", map[string]any{"status": "error", "traceId": traceID})
+		_ = sse.Send(domain.SSEEventError, map[string]any{"message": err.Error()})
+		_ = sse.Send(domain.SSEEventDone, map[string]any{"status": "error", "traceId": traceID})
 	}
 }
 

@@ -9,8 +9,8 @@ import (
 
 	"github.com/aics/ai-customer-service/internal/domain"
 	"github.com/aics/ai-customer-service/internal/pkg/idgen"
-	"github.com/aics/ai-customer-service/internal/pkg/trace"
 	"github.com/aics/ai-customer-service/internal/pkg/textutil"
+	"github.com/aics/ai-customer-service/internal/pkg/trace"
 	"trpc.group/trpc-go/trpc-agent-go/event"
 )
 
@@ -91,7 +91,7 @@ func (o *Orchestrator) persistAssistant(
 	session.UpdatedAt = time.Now()
 	_ = o.sessions.Update(ctx, session)
 	if emit != nil {
-		_ = emit("message", map[string]any{
+		_ = emit(domain.SSEEventMessage, map[string]any{
 			"id":        evt.ID,
 			"seq":       evt.Seq,
 			"role":      evt.Role,
@@ -115,7 +115,7 @@ func (o *Orchestrator) finishRun(
 		"status":     status,
 		"durationMs": time.Since(start).Milliseconds(),
 	})
-	_ = emit("done", map[string]any{
+	_ = emit(domain.SSEEventDone, map[string]any{
 		"status":     status,
 		"requestId":  reqID,
 		"sessionId":  session.ID,
@@ -137,8 +137,8 @@ func (o *Orchestrator) failRun(
 	o.persistAssistant(ctx, session, "抱歉，本次回答生成失败："+err.Error()+"。你可以稍后重试，或转人工客服。", reqID, map[string]any{
 		"layer": "error",
 	}, emit)
-	_ = emit("error", map[string]any{"message": err.Error()})
-	_ = emit("done", map[string]any{"status": "error", "requestId": reqID})
+	_ = emit(domain.SSEEventError, map[string]any{"message": err.Error()})
+	_ = emit(domain.SSEEventDone, map[string]any{"status": "error", "requestId": reqID})
 }
 
 // summarizeAgentEvent 精简记录框架事件，保留可观测关键字段。

@@ -1,36 +1,22 @@
 <script setup>
 import { computed } from 'vue'
 import { state } from '../stores/app'
-
-const STAGE_LABELS = {
-  guard: '敏感词拦截',
-  qa: 'QA 直答',
-  rag: '知识库 RAG'
-}
-
-const STATUS_LABELS = {
-  running: '处理中',
-  passed: '通过',
-  blocked: '已拦截',
-  hit: '命中',
-  miss: '未命中'
-}
+import { STAGE_LABELS, STAGE_ORDER, STAGE_STATUSES, STAGE_STATUS_LABELS } from '../constants'
 
 const items = computed(() => {
-  const order = ['guard', 'qa', 'rag']
   const map = new Map(state.stages.map((s) => [s.stage, s]))
-  return order.map((key) => {
+  return STAGE_ORDER.map((key) => {
     const stage = map.get(key)
     let tone = 'idle'
     if (!stage) {
       tone = 'idle'
-    } else if (stage.status === 'running') {
+    } else if (stage.status === STAGE_STATUSES.RUNNING) {
       tone = 'active'
-    } else if (stage.status === 'blocked' || stage.status === 'miss') {
+    } else if (stage.status === STAGE_STATUSES.BLOCKED || stage.status === STAGE_STATUSES.MISS || stage.status === STAGE_STATUSES.FAILED) {
       tone = 'block'
-    } else if (stage.status === 'passed') {
+    } else if (stage.status === STAGE_STATUSES.PASSED) {
       tone = 'done'
-    } else if (stage.status === 'hit') {
+    } else if (stage.status === STAGE_STATUSES.HIT) {
       tone = 'done'
     }
     return {
@@ -38,7 +24,7 @@ const items = computed(() => {
       label: STAGE_LABELS[key],
       tone,
       detail: stage?.detail || '',
-      status: STATUS_LABELS[stage?.status] || '待处理'
+      status: STAGE_STATUS_LABELS[stage?.status] || '待处理'
     }
   })
 })

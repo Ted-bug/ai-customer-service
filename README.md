@@ -283,7 +283,7 @@ cd backend && ./bin/server       # 直接访问 http://localhost:8080
 
 跨用户或跨企业访问会话、消息、事件、报告统一返回 404，避免泄露资源是否存在。
 
-SSE 事件类型：`session`、`stage`、`delta`、`tool`、`message`、`interrupt`、`error`、`done`。
+SSE 事件类型：`session`、`stage`、`delta`、`tool`、`message`、`interrupt`、`error`、`done`。统一声明在 `backend/internal/domain/sse.go`（含 `stage` 事件负载字段与阶段枚举），前端对应声明在 `frontend/src/constants/index.js` 的 `SSE_EVENTS` / `STAGE_*`。
 
 ### 模型 / 工作区 / 能力
 

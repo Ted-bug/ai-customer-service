@@ -26,6 +26,53 @@ export const SESSION_STATUS_META = {
   interrupted: { label: '已中断', tone: 'rose' }
 }
 
+// 对话 SSE 事件名，与后端 domain/sse.go 保持一致。
+export const SSE_EVENTS = {
+  SESSION: 'session',
+  STAGE: 'stage',
+  DELTA: 'delta',
+  TOOL: 'tool',
+  MESSAGE: 'message',
+  INTERRUPT: 'interrupt',
+  ERROR: 'error',
+  DONE: 'done'
+}
+
+// 管线阶段名，对应 stage 事件 payload.stage。
+export const STAGE_NAMES = {
+  GUARD: 'guard',
+  QA: 'qa',
+  RAG: 'rag'
+}
+
+// 管线阶段展示顺序。
+export const STAGE_ORDER = [STAGE_NAMES.GUARD, STAGE_NAMES.QA, STAGE_NAMES.RAG]
+
+// 阶段状态，对应 stage 事件 payload.status。
+export const STAGE_STATUSES = {
+  RUNNING: 'running',
+  PASSED: 'passed',
+  BLOCKED: 'blocked',
+  FAILED: 'failed',
+  HIT: 'hit',
+  MISS: 'miss'
+}
+
+export const STAGE_LABELS = {
+  [STAGE_NAMES.GUARD]: '敏感词拦截',
+  [STAGE_NAMES.QA]: 'QA 直答',
+  [STAGE_NAMES.RAG]: '知识库 RAG'
+}
+
+export const STAGE_STATUS_LABELS = {
+  [STAGE_STATUSES.RUNNING]: '处理中',
+  [STAGE_STATUSES.PASSED]: '通过',
+  [STAGE_STATUSES.BLOCKED]: '已拦截',
+  [STAGE_STATUSES.FAILED]: '失败',
+  [STAGE_STATUSES.HIT]: '命中',
+  [STAGE_STATUSES.MISS]: '未命中'
+}
+
 export const EVENT_TYPE_LABELS = {
   'pipeline.start': '开始处理',
   'pipeline.resume': '中断恢复',

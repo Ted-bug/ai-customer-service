@@ -1,6 +1,7 @@
 // 轻量状态管理：集中维护登录态、会话、消息、流式状态与设置面板状态。
 import { reactive } from 'vue'
 import { api, downloadReport, getToken, setToken, setUnauthorizedHandler, streamChat } from '../api/client'
+import { SSE_EVENTS } from '../constants'
 
 export const state = reactive({
   authReady: false,
@@ -292,7 +293,7 @@ export const actions = {
     }
 
     const stream = streamChat(sessionId, content, {
-      session: (data) => {
+      [SSE_EVENTS.SESSION]: (data) => {
         if (state.currentSession) {
           state.currentSession.status = data.status
           if (data.title) state.currentSession.title = data.title
@@ -307,21 +308,21 @@ export const actions = {
           })
         }
       },
-      stage: (data) => {
+      [SSE_EVENTS.STAGE]: (data) => {
         const existing = state.stages.find((s) => s.stage === data.stage)
         if (existing) Object.assign(existing, data)
         else state.stages.push({ ...data })
       },
-      delta: (data) => {
+      [SSE_EVENTS.DELTA]: (data) => {
         const target = ensurePlaceholder()
         target.content += data.content || ''
       },
-      tool: (data) => {
+      [SSE_EVENTS.TOOL]: (data) => {
         const target = ensurePlaceholder()
         target.payload.toolCalls = target.payload.toolCalls || []
         target.payload.toolCalls.push(data)
       },
-      message: (data) => {
+      [SSE_EVENTS.MESSAGE]: (data) => {
         const target = ensurePlaceholder()
         target.id = data.id
         target.content = data.content
@@ -329,10 +330,10 @@ export const actions = {
         target.pending = false
         target.createdAt = data.createdAt
       },
-      interrupt: (data) => {
+      [SSE_EVENTS.INTERRUPT]: (data) => {
         state.pendingQuestion = data.question || ''
       },
-      done: async () => {
+      [SSE_EVENTS.DONE]: async () => {
         state.streaming = false
         const leftover = state.messages.find((m) => m.id === 'streaming')
         if (leftover && !leftover.content) {
@@ -345,7 +346,7 @@ export const actions = {
           await this.loadEvents()
         }
       },
-      error: (data) => {
+      [SSE_EVENTS.ERROR]: (data) => {
         toast(data.message || '对话失败', 'error')
       }
     })

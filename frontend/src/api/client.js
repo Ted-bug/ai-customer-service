@@ -1,6 +1,6 @@
 // 统一 HTTP 客户端：JSON 请求 + SSE 流式对话解析。
 // 所有业务请求通过 Authorization: Bearer <token> 携带登录态，租户由后端根据登录身份推导。
-import { AUTH_TOKEN_KEY } from '../constants'
+import { AUTH_TOKEN_KEY, SSE_EVENTS } from '../constants'
 
 // 401 回调：由 store 注册，用于清理本地登录态并回到登录页。
 let unauthorizedHandler = null
@@ -165,7 +165,7 @@ export function streamChat(sessionId, message, handlers = {}) {
       buffer = blocks.pop() || ''
       for (const block of blocks) {
         const lines = block.split('\n')
-        let event = 'message'
+        let event = SSE_EVENTS.MESSAGE
         const dataLines = []
         for (const line of lines) {
           if (line.startsWith('event:')) event = line.slice(6).trim()
