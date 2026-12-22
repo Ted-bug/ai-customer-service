@@ -134,7 +134,12 @@ func (r *Runtime) Run(ctx context.Context, req RunRequest) (<-chan *event.Event,
 	ag := llmagent.New("customer-service-agent", opts...)
 	// 应用名带上租户 ID，tRPC-Agent-Go 的 app/user/session 状态随之天然隔离。
 	appName := tenantctx.AgentAppName(r.appName, tenantID)
-	rn := runner.NewRunner(appName, ag, runner.WithSessionService(r.sessions))
+	// 持久化被取消时的部分 assistant 输出，并启用 await_user_reply 的下一轮路由消费。
+	rn := runner.NewRunner(appName, ag,
+		runner.WithSessionService(r.sessions),
+		runner.WithPersistInterruptedAssistant(true),
+		runner.WithAwaitUserReplyRouting(true),
+	)
 	events, err := rn.Run(ctx, req.UserID, req.SessionID, model.NewUserMessage(req.Message),
 		agent.WithRequestID(req.RequestID),
 		agent.WithStream(true),
